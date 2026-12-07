@@ -1,0 +1,12 @@
+# Python 3.11. Select a PyTorch build suitable for the local accelerator.
+torch>=2.6,<3
+transformers>=4.55.4,<4.58
+accelerate>=1.2,<2
+datasets>=3.3,<5
+numpy>=1.26,<2.3
+pandas>=2.2,<3
+scipy>=1.12,<2
+matplotlib>=3.8,<4
+tqdm>=4.66,<5
+pytest>=8.2,<9
+safetensors>=0.5.3,<1
