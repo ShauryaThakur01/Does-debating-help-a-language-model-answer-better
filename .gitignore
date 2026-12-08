@@ -26,7 +26,6 @@ checkpoints/
 *.pth
 
 # Generated experiment runs, logs, and plots
-runs/
 logs/
 *.log
 
