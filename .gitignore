@@ -1,0 +1,34 @@
+.venv
+
+# Python environments and generated files
+venv/
+venv-*/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local secrets and environment-specific settings
+.env
+.env.*
+!.env.example
+
+# Downloaded models, Hugging Face caches, and large weight files
+hf_cache/
+.cache/huggingface/
+models/
+checkpoints/
+*.safetensors
+*.gguf
+*.pt
+*.pth
+
+# Generated experiment runs, logs, and plots
+runs/
+logs/
+*.log
+
+# Jupyter-generated checkpoint folders
+.ipynb_checkpoints/

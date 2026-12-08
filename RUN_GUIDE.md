@@ -1,43 +1,54 @@
 # Running and evaluating the LLM debate study
 
-Run **one experiment per model and dataset**. A single invocation of `run_experiment.py` generates the independent answers, runs both debate strategies, and records the votes. Then run `evaluate.py` on that output directory to create the tables and plots. Evaluation reads the saved answers and requires no model inference.
+Run **one Gemma experiment per dataset**. A single invocation of `run_experiment.py` generates the independent answers, runs both debate strategies, and records the votes. Then run `evaluate.py` on that output directory to create the tables and plots. Evaluation reads the saved answers and requires no model inference.
 
 ## 1. Set up the Python environment
 
-The project targets **Python 3.11 on Linux**. On a Windows machine, use a WSL2 Linux terminal for the commands below. The checkpoint writer uses Linux directory locking through `fcntl`. From WSL, your project is at the following path.
+The project targets **Python 3.11 on Linux**. On native Linux, export the Hugging Face cache variables in every terminal before downloading or loading models and datasets. The cache will be stored under `/nobackup/ehath390/hf_cache`, while the virtual environment remains in the project:
 
 ```bash
-cd /mnt/c/Users/shaur/Desktop/TDDE13_Project/llm-debate-study
+cd /nobackup/ehath390/tdde13_project
+mkdir -p /nobackup/ehath390/hf_cache/{hub,datasets,transformers,torch,tmp}
+
+export HF_HOME=/nobackup/ehath390/hf_cache
+export HF_HUB_CACHE=/nobackup/ehath390/hf_cache/hub
+export HUGGINGFACE_HUB_CACHE=/nobackup/ehath390/hf_cache/hub
+export HF_DATASETS_CACHE=/nobackup/ehath390/hf_cache/datasets
+export TRANSFORMERS_CACHE=/nobackup/ehath390/hf_cache/transformers
+export TORCH_HOME=/nobackup/ehath390/hf_cache/torch
+export XDG_CACHE_HOME=/nobackup/ehath390/hf_cache
+export TMPDIR=/nobackup/ehath390/hf_cache/tmp
+
 python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-On native Linux, change the first command to the location of your checkout. In each new terminal, return to the project directory and activate the environment. You can check whether this Python environment can see your GPU before starting a long run.
+A separate vLLM cache is not needed because this project uses Transformers through `model_backend.py`. To make these exports persist, add the `export` lines to `~/.bashrc` or the project's shell setup.
+
+You can check whether the environment can see your GPU and whether it is using the intended cache:
 
 ```bash
-python -c "import torch; print('PyTorch', torch.__version__); print('CUDA available:', torch.cuda.is_available()); print('GPU count:', torch.cuda.device_count())"
+python -c "import os, torch; print('PyTorch', torch.__version__); print('CUDA available:', torch.cuda.is_available()); print('GPU count:', torch.cuda.device_count()); print('HF_HOME:', os.environ.get('HF_HOME'))"
 python run_experiment.py --help
 python evaluate.py --help
 ```
 
-## 2. Point the runner at your downloaded Qwen or Gemma
 
-Set each variable to the **directory containing that checkpoint's `config.json`**. These paths are examples. Substitute the actual directories on your machine, and keep the quotes if a path contains spaces.
+
+For native Linux outside this checkout, change the `cd` command to the project location. The checkpoint writer uses Linux directory locking through `fcntl`.
+
+## 2. Point the runner at your downloaded Gemma checkpoint
+
+Set this variable to the **directory containing the checkpoint's `config.json`**, or use a Hugging Face model ID. This is the Gemma checkpoint used by your existing Gemma GSM8K pilot; change it if your checkpoint is stored elsewhere.
 
 ```bash
-QWEN_DIR="/mnt/c/Users/shaur/models/Qwen3-4B-Instruct-2507"
-GEMMA_DIR="/mnt/c/Users/shaur/models/gemma-2-2b-it"
+GEMMA_MODEL="/nobackup/ehath390/hf_cache/hub/models--google--gemma-3-4b-it/snapshots/093f9f388b31de276ce2de164bdc2081324b9767"
 ```
 
-| What you downloaded | What to pass to `--model` |
-|---|---|
-| A Transformers model directory | The directory with `config.json`, tokenizer files, a chat template, and model weights. For sharded weights, keep the index and all shards together. |
-| A Hugging Face Hub cache snapshot | The specific `models--…/snapshots/<commit>` directory containing `config.json`. Keep the cache's linked weight files accessible. A Windows cache can be reached from WSL under `/mnt/c/Users/shaur/.cache/huggingface/hub/` if you used the default location. |
-| A Hub model ID | A value such as `Qwen/Qwen3-4B-Instruct-2507`. Transformers resolves the ID and can fetch missing files. An explicit local path gives you control over which downloaded copy is used. |
-| An Ollama model tag or a standalone GGUF file | This backend requires a Transformers-format checkpoint. Obtain that distribution of the instruction-tuned model to use it here. |
+Pass a Transformers model directory containing `config.json`, tokenizer files, a chat template, and model weights. For sharded weights, keep the index and all shards together. A Hub model ID can also be used if the model is accessible to Transformers. An Ollama model tag or standalone GGUF file is not supported by this backend.
 
-For **Gemma**, choose an instruction-tuned checkpoint supported by Transformers' `AutoModelForCausalLM` with a tokenizer chat template. The directory named above illustrates a text-only Gemma 2 IT checkpoint. Check the format of your particular download, especially if it is a multimodal variant that requires a different model loader.
+Choose an instruction-tuned Gemma checkpoint supported by Transformers' `AutoModelForCausalLM` with a tokenizer chat template. The example above is a Gemma 3 4B IT snapshot. Check the format of your particular download, especially if it is a multimodal variant that requires a different model loader.
 
 ### What happens when the experiment starts
 
@@ -46,35 +57,30 @@ For **Gemma**, choose an instruction-tuned checkpoint supported by Transformers'
 3. With CUDA available, the backend uses `device_map="auto"` and selects BF16 when supported by the visible GPUs, otherwise FP16. With CPU fallback it uses FP32 and logs a warning about speed.
 4. For each request, the tokenizer applies the checkpoint's chat template and adds the assistant generation prompt. The model samples under `torch.inference_mode()`. The runner counts prompt and output token IDs separately and times the generation call with CUDA synchronization where applicable.
 
-The default model is `Qwen/Qwen3-4B-Instruct-2507`. The default sampling settings are temperature `0.7`, top-p `0.9`, top-k `50`, and `512` maximum new tokens **per call**, including revisions. The corresponding options are `--temperature`, `--top-p`, `--top-k`, and `--max-new-tokens`.
+The default sampling settings are temperature `0.7`, top-p `0.9`, top-k `50`, and `512` maximum new tokens **per call**, including revisions. The corresponding options are `--temperature`, `--top-p`, `--top-k`, and `--max-new-tokens`.
 
-## 3. Run a five-question pilot
+## 3. Run the five-question pilots
 
-Start with your local Qwen checkpoint. Keep the two shell variables defined when running subsequent examples.
-
-```bash
-QWEN_PILOT="runs/qwen_gsm8k_5"
-python run_experiment.py \
-  --dataset gsm8k --num-questions 5 --seed 42 \
-  --model "$QWEN_DIR" --output-dir "$QWEN_PILOT"
-python evaluate.py --run-dir "$QWEN_PILOT"
-```
-
-A local model covers the weights and tokenizer. The first run may still download the **dataset** from Hugging Face. GSM8K uses `openai/gsm8k`, configuration `main`, test split. ARC uses `allenai/ai2_arc`, configuration `ARC-Challenge`, test split. For an offline generation run, install the dependencies in advance and use a complete local checkpoint plus a previously saved `dataset_sample.json` as shown below.
-
-To run **Gemma on the exact same five questions**, reuse the Qwen pilot's sample and write to a separate directory. Keep the same seed and decoding settings for the comparison.
+Run one five-question Gemma pilot for each dataset. Each run selects and saves its own sample.
 
 ```bash
-GEMMA_PILOT="runs/gemma_gsm8k_5"
-python run_experiment.py \
-  --dataset gsm8k --num-questions 5 --seed 42 \
-  --model "$GEMMA_DIR" \
-  --sample-file "$QWEN_PILOT/dataset_sample.json" \
-  --output-dir "$GEMMA_PILOT"
-python evaluate.py --run-dir "$GEMMA_PILOT"
+GEMMA_GSM8K_PILOT="runs/gemma_gsm8k_5"
+GEMMA_ARC_PILOT="runs/gemma_arc_5"
+
+# Gemma: GSM8K pilot
+python run_experiment.py --dataset gsm8k --num-questions 5 --seed 42 \
+  --model "$GEMMA_MODEL" --output-dir "$GEMMA_GSM8K_PILOT"
+python evaluate.py --run-dir "$GEMMA_GSM8K_PILOT"
+
+# Gemma: ARC-Challenge pilot
+python run_experiment.py --dataset arc --num-questions 5 --seed 42 \
+  --model "$GEMMA_MODEL" --output-dir "$GEMMA_ARC_PILOT"
+python evaluate.py --run-dir "$GEMMA_ARC_PILOT"
 ```
 
-With `--sample-file`, `--dataset` and `--num-questions` must match the saved sample. The file fixes the questions and their order. The run seed still controls generation and vote tie-breaking. Each model produces its own initial responses and revisions.
+A local model covers the weights and tokenizer. The first run may still download the **dataset** from Hugging Face. GSM8K uses `openai/gsm8k`, configuration `main`, test split. ARC uses `allenai/ai2_arc`, configuration `ARC-Challenge`, test split. For an offline generation run, install the dependencies in advance and use a complete local checkpoint plus the saved `dataset_sample.json`.
+
+The runner saves each selected dataset sample and its order in that run's `dataset_sample.json`. The run seed controls sample selection, generation, and vote tie-breaking.
 
 ## 4. How generation, voting, and debate work
 
@@ -96,36 +102,41 @@ For each question, the runner first asks the model to solve it independently six
 
 ## 5. Run the full experiments or resume an interruption
 
-```bash
-python run_experiment.py \
-  --dataset gsm8k --num-questions 100 --seed 42 \
-  --model "$QWEN_DIR" --output-dir runs/qwen_gsm8k_100
-python evaluate.py --run-dir runs/qwen_gsm8k_100
-
-python run_experiment.py \
-  --dataset arc --num-questions 60 --seed 42 \
-  --model "$QWEN_DIR" --output-dir runs/qwen_arc_60
-python evaluate.py --run-dir runs/qwen_arc_60
-```
-
-For a full Gemma comparison, repeat each generation command with `--model "$GEMMA_DIR"`, a new output directory, and `--sample-file` pointing to the matching full Qwen run's `dataset_sample.json`. Use the pilot to check loading, output parsing, and resource requirements. If you develop or tune prompts, use separate development questions and freeze the prompts before evaluating the test split.
-
-To **resume**, repeat the original generation command and append `--resume`, as in this Qwen pilot example.
+The full run uses 100 GSM8K questions and 60 ARC-Challenge questions. These commands create one Gemma run directory per dataset.
 
 ```bash
-python run_experiment.py \
-  --dataset gsm8k --num-questions 5 --seed 42 \
-  --model "$QWEN_DIR" --output-dir "$QWEN_PILOT" --resume
+GEMMA_GSM8K_FULL="runs/gemma_gsm8k_100"
+GEMMA_ARC_FULL="runs/gemma_arc_60"
+
+# Gemma: full GSM8K run
+python run_experiment.py --dataset gsm8k --num-questions 100 --seed 42 \
+  --model "$GEMMA_MODEL" --output-dir "$GEMMA_GSM8K_FULL"
+python evaluate.py --run-dir "$GEMMA_GSM8K_FULL"
+
+# Gemma: full ARC-Challenge run
+python run_experiment.py --dataset arc --num-questions 60 --seed 42 \
+  --model "$GEMMA_MODEL" --output-dir "$GEMMA_ARC_FULL"
+python evaluate.py --run-dir "$GEMMA_ARC_FULL"
 ```
 
-The runner commits a question only after every required call finishes. Resume validates the configuration, saved sample, and committed records, skips complete questions, and restarts any unfinished question. Use the same model path and settings. Changed settings belong in a new run directory. Evaluation requires a complete run.
+Use the pilot to check loading, output parsing, and resource requirements. If you develop or tune prompts, use separate development questions and freeze the prompts before evaluating the test split.
+
+If a generation run is **interrupted**, repeat its original `run_experiment.py` command with `--resume` appended. For example:
+
+```bash
+python run_experiment.py --dataset gsm8k --num-questions 100 --seed 42 \
+  --model "$GEMMA_MODEL" --output-dir "$GEMMA_GSM8K_FULL" --resume
+python evaluate.py --run-dir "$GEMMA_GSM8K_FULL"
+```
+
+Use `--resume` only with the same model, dataset, sample, and generation settings as the original run; add it to the generation command, never to `evaluate.py`. The runner validates the saved configuration, skips questions already fully committed, and restarts an unfinished question. Evaluation requires a complete run. If settings have changed or you want a fresh run, choose a new output directory.
 
 ## 6. Inspect individual answers
 
 Each line of `generations.jsonl` contains one whole question. The following example prints the **first recorded question**, the three participating agents' original reasoning and revisions, and each method's final decision. Independent samples 4–6 are also available as `initial_4` through `initial_6` when six-sample voting is enabled.
 
 ```bash
-python - "$QWEN_PILOT" <<'PY'
+python - "$GEMMA_GSM8K_PILOT" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -154,7 +165,7 @@ PY
 You can repeat evaluation with a different bootstrap seed or number of resamples. This rewrites the evaluation tables and plots in the run directory from the same recorded generations. The defaults are shown below.
 
 ```bash
-python evaluate.py --run-dir "$QWEN_PILOT" \
+python evaluate.py --run-dir "$GEMMA_GSM8K_PILOT" \
   --bootstrap-iterations 10000 --bootstrap-seed 2024
 ```
 
@@ -183,7 +194,7 @@ In `statistical_comparisons.csv`, the sign is **method accuracy minus reference 
 The CSV provides each strategy's comparisons against the baselines. To ask **whether critical debate outperformed standard debate directly**, use the same paired bootstrap on the recorded outcomes for those two methods. This example prints the difference in percentage points.
 
 ```bash
-python - "$QWEN_PILOT" <<'PY'
+python - "$GEMMA_GSM8K_PILOT" <<'PY'
 import csv
 import sys
 from pathlib import Path
@@ -220,7 +231,7 @@ Compare `calls_per_question`, `avg_input_tokens`, `avg_output_tokens`, `avg_tota
 - `total_attributed_seconds` sums generation latency for one method. `total_experiment_wall_seconds` measures the entire run, including setup and gaps between resumed sessions. The wall time is repeated in each row. Adding method totals double-counts the shared calls.
 - `accuracy_comparison.png` shows accuracy by call budget. `average_tokens.png` splits input and output consumption. `average_inference_time.png` shows measured latency. `accuracy_vs_tokens.png` places accuracy against mean tokens per question. `correction_degradation.png` shows group changes against the single-agent and voting-3 references.
 
-For a Qwen/Gemma comparison, report the model identifier, sample, and hardware alongside the results. Token counts are specific to each model's tokenizer. The bootstrap intervals in each run compare methods **within that model**. A cross-model interval requires pairing the same method's Qwen and Gemma outcomes by question ID across the two runs.
+Report the Gemma model identifier, dataset sample, and hardware alongside the results. Bootstrap intervals compare methods within that Gemma run; they do not compare GSM8K with ARC, since these are different datasets and question sets.
 
 ## Troubleshooting
 
