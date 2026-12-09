@@ -1,0 +1,9 @@
+dataset,method,reference,n_questions,accuracy_difference,ci_95_low,ci_95_high,bootstrap_iterations,bootstrap_seed,interval
+gsm8k,voting_3,single_agent,100,0.04,0.01,0.08,10000,2024,paired percentile
+gsm8k,voting_6,single_agent,100,0.05,0.01,0.1,10000,2024,paired percentile
+gsm8k,debate_standard,single_agent,100,0.06,0.02,0.11,10000,2024,paired percentile
+gsm8k,debate_critical,single_agent,100,0.04,-0.01,0.1,10000,2024,paired percentile
+gsm8k,debate_standard,voting_3,100,0.02,0.0,0.05,10000,2024,paired percentile
+gsm8k,debate_standard,voting_6,100,0.01,-0.02,0.05,10000,2024,paired percentile
+gsm8k,debate_critical,voting_3,100,0.0,-0.04,0.04,10000,2024,paired percentile
+gsm8k,debate_critical,voting_6,100,-0.01,-0.05,0.03,10000,2024,paired percentile

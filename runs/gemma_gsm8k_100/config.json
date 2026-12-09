@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "run_id": "38289778-8b36-42db-8a28-c92840c95e9d",
+  "run_id": "3e49b7a7-2892-48d5-ab21-aec313339b10",
   "settings": {
     "dataset": "gsm8k",
     "num_questions": 100,
@@ -136,19 +136,19 @@
     "gsm8k:test:538"
   ],
   "sample_source": null,
-  "started_at": "2026-12-08T14:15:36.125089+00:00",
-  "completed_at": null,
-  "status": "interrupted",
-  "completed_questions": 33,
-  "total_experiment_wall_seconds": 1723.0155976039969,
+  "started_at": "2026-12-09T09:39:15.429775+00:00",
+  "completed_at": "2026-12-09T11:15:16.346752+00:00",
+  "status": "complete",
+  "completed_questions": 100,
+  "total_experiment_wall_seconds": 5760.917002382001,
   "sessions": [
     {
-      "started_at": "2026-12-08T14:15:36.125089+00:00",
-      "finished_at": "2026-12-08T14:44:19.140676+00:00",
+      "started_at": "2026-12-09T09:39:15.429775+00:00",
+      "finished_at": "2026-12-09T11:15:16.346752+00:00",
       "resumed": false,
       "python": "3.12.3 (main, Nov 25 2026, 18:13:16) [GCC 13.3.0]",
       "platform": "Linux-6.8.0-151-generic-x86_64-with-glibc2.39",
-      "pid": 904430,
+      "pid": 517071,
       "packages": {
         "torch": "2.15.0",
         "transformers": "4.57.6",
