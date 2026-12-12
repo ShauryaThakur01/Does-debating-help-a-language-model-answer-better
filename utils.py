@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # 2: RANKING/CONFIDENCE ballot lines and adaptive-vote methods
 LOG = logging.getLogger("llm_debate")
 
 

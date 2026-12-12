@@ -20,6 +20,11 @@ STYLES = {
     "voting_6": ("Voting · 6", "#174c77", "D"),
     "debate_standard": ("Standard debate", "#b8642e", "^"),
     "debate_critical": ("Critical debate", "#864e81", "P"),
+    # Adaptive twins: same ballots, counted with the rule the selector picks (lighter shade of the twin).
+    "voting_3_adaptive": ("Voting · 3\n(adaptive)", "#7fb6d5", "s"),
+    "voting_6_adaptive": ("Voting · 6\n(adaptive)", "#5f8fb8", "D"),
+    "debate_standard_adaptive": ("Standard debate\n(adaptive)", "#e0a272", "^"),
+    "debate_critical_adaptive": ("Critical debate\n(adaptive)", "#b98bb4", "P"),
 }
 
 
@@ -41,10 +46,11 @@ def bars(ax: Axes, labels: list[str], values: list[float], colors: list[str]) ->
 def make_plots(directory: Path, summary: list[dict]) -> None:
     dataset = summary[0]["dataset"].upper()
     subtitle = f"{dataset} · {summary[0]['n_questions']} questions"
-    labels = [STYLES[r["method"]][0] for r in summary]
+    labels = [STYLES[r["method"]][0].replace(" debate", "\ndebate") for r in summary]
     colors = [STYLES[r["method"]][1] for r in summary]
     positions = np.arange(len(summary))
-    fig, ax = plt.subplots(figsize=(9, 4.7), layout="constrained")
+    width = max(9, 1.15 * len(summary))
+    fig, ax = plt.subplots(figsize=(width, 4.7), layout="constrained")
     budget_labels = [f"{label}\n{r['calls_per_question']:g} call" +
                      ("s" if r["calls_per_question"] != 1 else "") for label, r in zip(labels, summary)]
     bars(ax, budget_labels, [r["accuracy"] for r in summary], colors)
@@ -52,7 +58,7 @@ def make_plots(directory: Path, summary: list[dict]) -> None:
     ax.set(ylim=(0, 1), ylabel="Correct questions", title=f"Accuracy by generation budget · {subtitle}")
     save(fig, directory / "accuracy_comparison.png")
 
-    fig, ax = plt.subplots(figsize=(9, 4.7), layout="constrained")
+    fig, ax = plt.subplots(figsize=(width, 4.7), layout="constrained")
     inputs = [r["avg_input_tokens"] for r in summary]
     outputs = [r["avg_output_tokens"] for r in summary]
     ax.bar(positions, inputs, color="#306a89", label="Input", width=0.63)
@@ -62,7 +68,7 @@ def make_plots(directory: Path, summary: list[dict]) -> None:
     ax.legend()
     save(fig, directory / "average_tokens.png")
 
-    fig, ax = plt.subplots(figsize=(9, 4.7), layout="constrained")
+    fig, ax = plt.subplots(figsize=(width, 4.7), layout="constrained")
     bars(ax, labels, [r["avg_time_per_question_seconds"] for r in summary], colors)
     ax.set(ylabel="Mean attributed generation time (seconds/question)", title=f"Inference time · {subtitle}")
     save(fig, directory / "average_inference_time.png")
@@ -80,11 +86,11 @@ def make_plots(directory: Path, summary: list[dict]) -> None:
     ax.grid(alpha=0.2)
     save(fig, directory / "accuracy_vs_tokens.png")
 
-    fig, axes = plt.subplots(1, 2, figsize=(12, 4.8), sharey=True, layout="constrained",
+    fig, axes = plt.subplots(1, 2, figsize=(max(12, 1.6 * len(summary)), 4.8), sharey=True, layout="constrained",
                              gridspec_kw={"width_ratios": [2, 1]})
     for ax, suffix, title in zip(axes, ("single", "voting3"), ("Against single agent", "Against voting · 3")):
         subset = [r for r in summary if (r["method"] != "single_agent" if suffix == "single"
-                                          else r["method"].startswith("debate_"))]
+                                          else r["method"] in ("debate_standard", "debate_critical"))]
         for i, row in enumerate(subset):
             for offset, metric, color in ((-0.18, "correction", "#347d66"), (0.18, "degradation", "#ad503c")):
                 rate = row[f"{metric}_rate_vs_{suffix}"]

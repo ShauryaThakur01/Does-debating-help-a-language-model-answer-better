@@ -68,12 +68,20 @@ def test_cost_attribution_and_group_and_agent_metrics():
     transitions = agent_rows(records)
     comparisons = comparison_rows(records, methods, 100, 9)
     summary = {r["method"]: r for r in summarize(records, methods, transitions, comparisons, 99.0)}
-    assert len(question_rows(records, methods)) == 10
-    assert len(comparisons) == 8
+    # 5 conditions plus 4 adaptive twins (every condition with more than one ballot).
+    assert len(question_rows(records, methods)) == 18
+    # 8 against single agent, 4 debate-vs-voting, 4 adaptive-vs-plurality twin.
+    assert len(comparisons) == 16
     assert len(transitions) == 12
     assert set(summary) == set(methods)
     assert len(a["calls"]) == 12
-    assert sum(m["num_calls"] for m in a["methods"].values()) == 22
+    assert sum(m["num_calls"] for m in a["methods"].values()) == 22 + 3 + 6 + 6 + 6
+    # No CONFIDENCE lines in these fixtures: every vote weighs the same, so adaptive equals plurality.
+    for name in ("voting_3", "voting_6", *DEBATES):
+        assert summary[f"{name}_adaptive"]["accuracy"] == summary[name]["accuracy"]
+        assert summary[f"{name}_adaptive"]["voting_rule"] == "confidence_weighted"
+        assert summary[f"{name}_adaptive"]["accuracy_difference_vs_plurality"] == 0
+    assert summary["voting_3"]["voting_rule"] == "plurality"
     assert summary["single_agent"]["num_calls"] == 2
     assert summary["single_agent"]["correction_rate_vs_single"] is None
     assert summary["voting_3"]["avg_input_tokens"] == 36
@@ -201,8 +209,8 @@ def test_interrupted_run_resumes_without_repeating_committed_calls(tmp_path, mon
     assert list(read_records(root / "generations.jsonl", config["run_id"])) == ["0", "1"]
 
     evaluate(root, 100, 4)
-    for filename, count in (("summary.csv", 5), ("question_results.csv", 10),
-                            ("answer_transitions.csv", 12), ("statistical_comparisons.csv", 8)):
+    for filename, count in (("summary.csv", 9), ("question_results.csv", 18),
+                            ("answer_transitions.csv", 12), ("statistical_comparisons.csv", 16)):
         with (root / filename).open(encoding="utf-8", newline="") as stream:
             assert len(list(csv.DictReader(stream))) == count
     for filename in ("accuracy_comparison", "average_tokens", "average_inference_time",

@@ -28,6 +28,16 @@ flowchart TD
 | Voting‑6 | Picks the most frequent valid answer among all six independent responses. | 6 |
 | Standard debate | Each of three agents reads the other two initial responses, considers their reasoning, and revises once. The three revised answers are put to a vote. | 6 |
 | Critical debate | Starts from the same three responses. Each agent explicitly checks for errors, revises once, and explains why it kept or changed its answer. The three revised answers are put to a vote. | 6 |
+| Adaptive twins (`voting_3_adaptive`, `voting_6_adaptive`, `debate_standard_adaptive`, `debate_critical_adaptive`) | Same calls and ballots as the method they are named after, counted with the voting rule the selector picks (below). | same as twin |
+
+### Adaptive voting
+
+Plurality counts only each agent's top answer. The adaptive twins also use a second line that every response gives just before `FINAL_ANSWER`. A rule-based selector picks the voting method from the answer format of the question:
+
+- **Multiple choice (ARC): Ranked Pairs.** Each agent adds `RANKING: B > A > D > C`. Its `FINAL_ANSWER` is always its top choice. Ranked Pairs compares every pair of options by how many agents prefer one over the other, then locks the strongest majorities first while skipping any that would create a cycle. If one option beats every other option head-to-head (a Condorcet winner), it always wins, even when plurality would pick something else because similar options split the vote ([Zhao et al., 2024](https://arxiv.org/abs/2410.15168)). A missing or malformed ranking leaves only the top choice on that ballot.
+- **Numeric answers (GSM8K): confidence-weighted voting.** Each agent adds `CONFIDENCE: 0–100`. Each valid answer counts with its agent's confidence instead of 1, so one confident agent can outweigh two unsure agents who agree. This is a simple linear form of confidence-informed self-consistency ([Taubenfeld et al., 2025](https://aclanthology.org/2025.findings-acl.1030)). A missing confidence counts as 50. If every valid answer has confidence 0, the vote falls back to plurality.
+
+Both rules ignore invalid answers and break exact ties with the same seeded random choice as plurality. The adaptive twins make no extra model calls, so `statistical_comparisons.csv` compares each twin directly with its plurality method on the same ballots. Runs made before this change (schema version 1) have no ranking or confidence lines and cannot be evaluated with this version.
 
 During debate, each agent sees its own initial response and both peers’ initial answers and reasoning. Each strategy runs its own revision round. Voting ignores invalid answers and uses a repeatable random choice to break ties. If every answer is invalid, the group’s answer counts as incorrect.
 

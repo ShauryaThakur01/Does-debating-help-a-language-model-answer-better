@@ -34,12 +34,23 @@ REVISION_INSTRUCTIONS = {
 
 
 def output_instruction(problem: Problem) -> str:
-    if problem.dataset == "gsm8k":
-        answer_type = "one signed or unsigned number in ordinary decimal notation, without units"
+    # The extra line feeds the adaptive vote: a full ranking for multiple choice, a confidence otherwise.
+    # FINAL_ANSWER stays on the last line, so plurality voting reads exactly what it read before.
+    if problem.choices:
+        labels = ", ".join(problem.labels)
+        answer_type = "exactly one of these choice labels: " + labels
+        ballot_line = (
+            "Then write a separate line of the form RANKING: <labels>, listing every choice label "
+            f"({labels}) from most to least likely to be correct, separated by >."
+        )
     else:
-        answer_type = "exactly one of these choice labels: " + ", ".join(problem.labels)
+        answer_type = "one signed or unsigned number in ordinary decimal notation, without units"
+        ballot_line = (
+            "Then write a separate line of the form CONFIDENCE: <c>, where <c> is a whole number "
+            "from 0 to 100 saying how sure you are that your answer is correct."
+        )
     return (
-        "Give a short explanation, then end with a separate line of the form "
+        f"Give a short explanation. {ballot_line} End with a separate line of the form "
         f"FINAL_ANSWER: <answer>. Replace <answer> with {answer_type}."
     )
 

@@ -7,7 +7,41 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from datasets_loader import parse_example
-from metrics import extract_answer, is_correct, normalize_label, normalize_number
+from metrics import (extract_answer, extract_confidence, extract_ranking, is_correct, normalize_label,
+                     normalize_number)
+from prompts import Problem, output_instruction
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Reasoning.\nRANKING: B > A > D > C\nFINAL_ANSWER: B", ["B", "A", "D", "C"]),
+    ("**RANKING:** b>a\nFINAL_ANSWER: B", ["B", "A"]),          # partial ranking, bold, lower case
+    ("RANKING: B, A, D, C", ["B", "A", "D", "C"]),
+    ("No ranking here.\nFINAL_ANSWER: B", []),
+    ("RANKING: B > E > A", []),                                 # unknown label
+    ("RANKING: B > B > A", []),                                 # repeated label
+    ("RANKING: B (most likely) > A", []),
+    ("RANKING: B > A\nRANKING: A > B", []),                     # ambiguous
+])
+def test_ranking_line(text, expected):
+    assert extract_ranking(text, ["A", "B", "C", "D"]) == expected
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("CONFIDENCE: 85\nFINAL_ANSWER: 3", 85), ("**CONFIDENCE:** 70%", 70), ("confidence: 0", 0),
+    ("CONFIDENCE: 100", 100), ("CONFIDENCE: 62.6", 63), ("CONFIDENCE: 101", None),
+    ("CONFIDENCE: high", None), ("CONFIDENCE: -5", None), ("FINAL_ANSWER: 3", None),
+    ("CONFIDENCE: 80\nCONFIDENCE: 90", None),
+])
+def test_confidence_line(text, expected):
+    assert extract_confidence(text) == expected
+
+
+def test_ballot_line_keeps_final_answer_parsing():
+    assert extract_answer("Work.\nCONFIDENCE: 90\nFINAL_ANSWER: 42", "gsm8k") == "42"
+    assert extract_answer("Work.\nRANKING: C > A > B\nFINAL_ANSWER: C", "arc", ["A", "B", "C"]) == "C"
+    assert "CONFIDENCE:" in output_instruction(Problem("gsm8k", "q", "How many?"))
+    mc = output_instruction(Problem("arc", "q", "Which?", (("A", "x"), ("B", "y"))))
+    assert "RANKING:" in mc and mc.rstrip().endswith("A, B.")
 
 
 @pytest.mark.parametrize(("raw", "expected"), [

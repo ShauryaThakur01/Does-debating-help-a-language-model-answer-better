@@ -8,7 +8,87 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from datasets_loader import Example
 from prompts import Problem, REVISION_INSTRUCTIONS, initial_messages, output_instruction
-from strategies import DEBATES, generate_calls, plurality, score_calls
+from strategies import (DEBATES, confidence_weighted, generate_calls, plurality, ranked_pairs, score_calls,
+                        select_rule)
+
+
+def test_ranked_pairs_elects_the_condorcet_winner_plurality_misses():
+    # 4: U>B>P, 3: P>B>U, 2: B>P>U. Plurality picks U, but B beats U 5-4 and P 6-3.
+    ballots = 4 * [["U", "B", "P"]] + 3 * [["P", "B", "U"]] + 2 * [["B", "P", "U"]]
+    assert plurality([b[0] for b in ballots], 0) == "U"
+    assert {ranked_pairs(ballots, "UBP", seed) for seed in range(16)} == {"B"}
+
+
+def test_ranked_pairs_with_top_choices_only_matches_plurality():
+    tops = [["C"], ["A"], ["C"], ["B"]]
+    assert ranked_pairs(tops, "ABCD", 3) == plurality(["C", "A", "C", "B"], 3) == "C"
+
+
+def test_ranked_pairs_breaks_a_condorcet_cycle_repeatably():
+    cycle = [["A", "B", "C"], ["B", "C", "A"], ["C", "A", "B"]]
+    winners = {ranked_pairs(cycle, "ABC", seed) for seed in range(32)}
+    assert winners == {"A", "B", "C"}  # Every pair is 2-1, so only the seeded tie-break decides.
+    assert all(ranked_pairs(cycle, "ABC", s) == ranked_pairs(cycle[::-1], "ABC", s) for s in range(32))
+
+
+def test_ranked_pairs_without_ballots():
+    assert ranked_pairs([], "ABCD", 1) is None
+    assert ranked_pairs([[], []], "ABCD", 1) is None
+
+
+def test_confidence_weighted_vote():
+    # One confident agent outweighs two unsure agents: 95 > 30 + 30.
+    assert confidence_weighted(["7", "8", "8"], [95, 30, 30], 1) == "7"
+    assert plurality(["7", "8", "8"], 1) == "8"
+    # Missing confidence weighs 50; invalid answers are ignored.
+    assert confidence_weighted(["7", "8", None], [None, 40, 100], 1) == "7"
+    assert confidence_weighted([None, None], [90, 90], 1) is None
+    # All-zero confidence falls back to plurality.
+    assert confidence_weighted(["1", "2", "2"], [0, 0, 0], 1) == "2"
+
+
+def test_selector_uses_answer_format():
+    assert select_rule(Problem("arc", "q", "Which?", (("A", "x"), ("B", "y")))) == "ranked_pairs"
+    assert select_rule(Problem("gsm8k", "q", "How many?")) == "confidence_weighted"
+
+
+class ScriptedGenerator:
+    """Returns fixed texts in request order."""
+
+    def __init__(self, texts):
+        self.texts = iter(texts)
+
+    def generate(self, messages, seed):
+        return {"text": next(self.texts), "seed": seed, "input_tokens": 1, "output_tokens": 1,
+                "inference_seconds": 0.1}
+
+
+def test_adaptive_methods_on_multiple_choice():
+    problem = Problem("arc", "mc-1", "Which?", tuple((key, key.lower()) for key in "ABCD"))
+    # Tops split A/C/D (a plurality tie); everyone ranks B second, so B wins every pairwise contest.
+    initial = ["RANKING: A > B > C > D\nFINAL_ANSWER: A", "RANKING: C > B > A > D\nFINAL_ANSWER: C",
+               "**RANKING:** D > B > A > C\nFINAL_ANSWER: D"]
+    revised = ["RANKING: B > A > C > D\nFINAL_ANSWER: B"] * 3
+    calls = generate_calls(ScriptedGenerator(initial + revised * 2), problem, 5, False)
+    scored, methods, _ = score_calls(Example(problem, "B"), calls, 5, False)
+    assert scored["initial_3"]["ranking"] == ["D", "B", "A", "C"]
+    assert methods["voting_3"]["answer"] in {"A", "C", "D"}
+    assert methods["voting_3_adaptive"]["answer"] == "B"
+    assert methods["voting_3_adaptive"]["voting_rule"] == "ranked_pairs"
+    assert methods["voting_3_adaptive"]["num_calls"] == methods["voting_3"]["num_calls"]
+    assert all(methods[f"{d}_adaptive"]["answer"] == "B" for d in DEBATES)
+
+
+def test_adaptive_methods_on_numeric_answers():
+    problem = Problem("gsm8k", "num-1", "How many?")
+    initial = ["CONFIDENCE: 95\nFINAL_ANSWER: 12", "CONFIDENCE: 20\nFINAL_ANSWER: 10",
+               "CONFIDENCE: 25%\nFINAL_ANSWER: 10"]
+    calls = generate_calls(ScriptedGenerator(initial + initial * 2), problem, 5, False)
+    scored, methods, _ = score_calls(Example(problem, "12"), calls, 5, False)
+    assert [scored[f"initial_{i}"]["confidence"] for i in range(1, 4)] == [95, 20, 25]
+    assert methods["voting_3"]["answer"] == "10" and not methods["voting_3"]["correct"]
+    assert methods["voting_3_adaptive"]["answer"] == "12" and methods["voting_3_adaptive"]["correct"]
+    assert methods["voting_3_adaptive"]["voting_rule"] == "confidence_weighted"
 
 
 def test_seeded_ties_are_order_independent():

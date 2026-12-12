@@ -10,7 +10,7 @@ from pathlib import Path
 
 from datasets_loader import verify_sample
 from metrics import paired_bootstrap, ratio, transition_flags, transition_rates
-from strategies import DEBATES, call_plan, validate_records
+from strategies import ADAPTIVE, DEBATES, call_plan, plurality_twin, validate_records
 from utils import SCHEMA_VERSION, atomic_text, locked_directory, read_json, read_records
 
 
@@ -41,7 +41,11 @@ def question_rows(records: list[dict], methods: list[str]) -> list[dict]:
                 "dataset": record["dataset"], "question_id": record["question_id"], "method": name,
                 "question": record["question"], "ground_truth": record["ground_truth"],
                 "final_answer": result["answer"], "correct": result["correct"], "invalid": result["invalid"],
+                "voting_rule": result["voting_rule"],
                 "ballot_answers": json.dumps([record["calls"][cid]["answer"] for cid in result["ballot_ids"]]),
+                "ballot_rankings": json.dumps([record["calls"][cid]["ranking"] for cid in result["ballot_ids"]]),
+                "ballot_confidences": json.dumps([record["calls"][cid]["confidence"]
+                                                  for cid in result["ballot_ids"]]),
                 "call_ids": json.dumps(result["call_ids"]), "tie_seed": record["tie_seed"],
             }
             for key in ("num_calls", "input_tokens", "output_tokens", "total_tokens", "attributed_seconds",
@@ -77,6 +81,8 @@ def comparison_rows(records: list[dict], methods: list[str], iterations: int, se
     }
     contrasts = [(name, "single_agent") for name in methods if name != "single_agent"]
     contrasts.extend((name, ref) for name in DEBATES for ref in ("voting_3", "voting_6") if ref in methods)
+    # Same ballots, different counting rule: isolates the effect of the voting method.
+    contrasts.extend((name, plurality_twin(name)) for name in methods if name.endswith(ADAPTIVE))
     rows = []
     for name, reference in contrasts:
         delta, low, high = paired_bootstrap(scores[name], scores[reference], iterations, seed)
@@ -104,7 +110,8 @@ def summarize(records: list[dict], methods: list[str], agents: list[dict],
         invalid_calls = sum(record["calls"][cid]["invalid"] for record in records
                             for cid in record["methods"][name]["call_ids"])
         row = {
-            "method": name, "dataset": records[0]["dataset"], "n_questions": n, "n_correct": correct,
+            "method": name, "dataset": records[0]["dataset"],
+            "voting_rule": records[0]["methods"][name]["voting_rule"], "n_questions": n, "n_correct": correct,
             "accuracy": correct / n, "accuracy_percent": 100 * correct / n,
             "avg_input_tokens": inputs / n, "avg_output_tokens": outputs / n,
             "avg_total_tokens": (inputs + outputs) / n, "avg_time_per_question_seconds": latency / n,
@@ -115,6 +122,8 @@ def summarize(records: list[dict], methods: list[str], agents: list[dict],
             "accuracy_difference_vs_single": differences.get((name, "single_agent")),
             "accuracy_difference_vs_voting3": differences.get((name, "voting_3")),
             "accuracy_difference_vs_voting6": differences.get((name, "voting_6")),
+            "accuracy_difference_vs_plurality": differences.get((name, plurality_twin(name)))
+            if name.endswith(ADAPTIVE) else None,
             "total_experiment_wall_seconds": wall_seconds,
         }
         for suffix, ref, applies in (("single", "single_agent", name != "single_agent"),

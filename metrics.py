@@ -47,6 +47,38 @@ def extract_answer(response: str, dataset: str, labels: Sequence[str] = ()) -> s
     return normalize_number(value) if dataset == "gsm8k" else normalize_label(value, labels)
 
 
+_RANKING_LINE = re.compile(r"^[ \t*]*RANKING[ \t*]*:[ \t*]*(.*?)[ \t*]*$", re.IGNORECASE | re.MULTILINE)
+_CONFIDENCE_LINE = re.compile(r"^[ \t*]*CONFIDENCE[ \t*]*:[ \t*]*(.*?)[ \t*]*$", re.IGNORECASE | re.MULTILINE)
+_CONFIDENCE_VALUE = re.compile(r"([0-9]+(?:\.[0-9]+)?)[ \t]*%?")
+
+
+def extract_ranking(response: str, labels: Sequence[str]) -> list[str]:
+    """Read one line like 'RANKING: B > A > D > C'. Return [] if it is missing, repeated or malformed.
+
+    A partial ranking is allowed: options the agent left out count as tied below the ranked ones.
+    """
+    lines = _RANKING_LINE.findall(response)
+    if len(lines) != 1:
+        return []
+    tokens = [token for token in re.split(r"[\s>,;]+", lines[0]) if token]
+    ranking = [normalize_label(token, labels) for token in tokens]
+    if not ranking or None in ranking or len(set(ranking)) != len(ranking):
+        return []
+    return ranking
+
+
+def extract_confidence(response: str) -> int | None:
+    """Read one line like 'CONFIDENCE: 85' (0-100, an optional % sign). Return None if missing or invalid."""
+    lines = _CONFIDENCE_LINE.findall(response)
+    if len(lines) != 1:
+        return None
+    match = _CONFIDENCE_VALUE.fullmatch(lines[0])
+    if match is None:
+        return None
+    value = Decimal(match[1])
+    return int(value.to_integral_value()) if value <= 100 else None
+
+
 def is_correct(answer: str | None, ground_truth: str) -> bool:
     """Inputs have already been normalized by the dataset-specific parser."""
     return answer is not None and answer == ground_truth
