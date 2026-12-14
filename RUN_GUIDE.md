@@ -1,6 +1,135 @@
 # Running and evaluating the LLM debate study
 
-Run **one Gemma experiment per dataset**. A single invocation of `run_experiment.py` generates the independent answers, runs both debate strategies, and records the votes. Then run `evaluate.py` on that output directory to create the tables and plots. Evaluation reads the saved answers and requires no model inference.
+Run **one experiment per model and dataset**. A single invocation of `run_experiment.py` generates the independent answers, runs both debate strategies, and records the votes. Then run `evaluate.py` on that output directory to create the tables and plots.
+
+For **Qwen3.8-27B**, start with [Download and run Qwen3.8-27B](#download-and-run-qwen38-27b). For Gemma, start with section 1.
+
+## Download and run Qwen3.8-27B
+
+These Bash commands use your Linux project and cache under `/nobackup/ehath390`. Start in the directory containing `run_experiment.py`. If your checkout has an extra `llm-debate-study` folder, enter it before creating the environment.
+
+### A. Prepare a separate Python environment
+
+The Gemma environment uses Transformers 4.x. Qwen3.8-27B uses the `qwen3_5` architecture. Transformers 5.8.0 maps it to a text-only model through the project's existing `AutoModelForCausalLM` loader. The command below substitutes this version for the Qwen install only. [Qwen checkpoint configuration](https://huggingface.co/Qwen/Qwen3.8-27B/blob/main/config.json) · [Transformers model mapping](https://github.com/huggingface/transformers/blob/v5.8.0/src/transformers/models/auto/modeling_auto.py#L736)
+
+Run this setup once on a machine with internet access. The checkpoint is about **55.6 GB on disk**. Allow extra space for Python packages, temporary downloads and results. Check your storage quota as well as free space. [Checkpoint files](https://huggingface.co/Qwen/Qwen3.8-27B/tree/main)
+
+```bash
+cd /nobackup/ehath390/tdde13_project
+if [ -f llm-debate-study/run_experiment.py ]; then cd llm-debate-study; fi
+export HF_HOME=/nobackup/ehath390/hf_cache
+export HF_HUB_CACHE="$HF_HOME/hub"
+export HF_DATASETS_CACHE="$HF_HOME/datasets"
+export TMPDIR="$HF_HOME/tmp"
+export PIP_CACHE_DIR="$HF_HOME/pip"
+mkdir -p "$HF_HUB_CACHE" "$HF_DATASETS_CACHE" "$TMPDIR" "$PIP_CACHE_DIR"
+df -h "$HF_HOME"
+
+python3.11 -m venv .venv-qwen38
+source .venv-qwen38/bin/activate
+sed 's/^transformers.*/transformers==5.8.0/' requirements.txt > .venv-qwen38/requirements.txt
+python -m pip install -r .venv-qwen38/requirements.txt
+python -m pip check
+```
+
+### B. Download the model once and turn off thinking
+
+Run this block in the same terminal. It downloads the public checkpoint into your Hugging Face cache. If the transfer stops, repeat the block to reuse cached files. [Hugging Face download guide](https://huggingface.co/docs/huggingface_hub/en/guides/download)
+
+Qwen enables thinking by default. For the main study we want all 512 output tokens available for the explanation and final answer. The block creates a local directory with links to the original weights and its own copy of the chat template. It sets `enable_thinking=False` for every initial answer and revision, then checks the result against the official template. Keep the cached snapshot available because the links depend on it. [Qwen chat template](https://huggingface.co/Qwen/Qwen3.8-27B/blob/main/chat_template.jinja)
+
+```bash
+python - <<'PY'
+import os
+from pathlib import Path
+
+from huggingface_hub import snapshot_download
+from transformers import AutoConfig, AutoTokenizer
+
+snapshot = Path(snapshot_download(repo_id="Qwen/Qwen3.8-27B"))
+model = Path(os.environ["HF_HOME"]) / "Qwen3.8-27B-no-thinking" / snapshot.name
+model.mkdir(parents=True, exist_ok=True)
+for source in snapshot.iterdir():
+    if source.suffix not in {".json", ".safetensors"}:
+        continue
+    target = model / source.name
+    if not target.exists():
+        target.symlink_to(source)
+
+template = (snapshot / "chat_template.jinja").read_text(encoding="utf-8")
+(model / "chat_template.jinja").write_text(
+    "{%- set enable_thinking = false -%}" + template, encoding="utf-8"
+)
+original = AutoTokenizer.from_pretrained(snapshot, local_files_only=True)
+local = AutoTokenizer.from_pretrained(model, local_files_only=True)
+messages = [{"role": "user", "content": "What is 2 + 2?"}]
+expected = original.apply_chat_template(
+    messages, add_generation_prompt=True, enable_thinking=False, return_dict=True
+)
+actual = local.apply_chat_template(messages, add_generation_prompt=True, return_dict=True)
+assert actual["input_ids"] == expected["input_ids"], "Check the local chat template"
+print("Architecture:", AutoConfig.from_pretrained(model).model_type)
+print("Use this model directory:", model)
+Path(".venv-qwen38/model-path").write_text(str(model) + "\n", encoding="utf-8")
+PY
+```
+
+Expect `qwen3_5` and a path ending in the downloaded revision ID. The check only loads the tokenizer and configuration. The first experiment loads the weights.
+
+### C. Start a GPU session and run the pilots
+
+In **each new terminal or GPU job**, return to the same project folder and run this block. The saved model path selects the same checkpoint revision each time. The commands below use the samples already saved by your Gemma runs, so they also work on a compute node without internet access.
+
+```bash
+cd /nobackup/ehath390/tdde13_project
+if [ -f llm-debate-study/run_experiment.py ]; then cd llm-debate-study; fi
+source .venv-qwen38/bin/activate
+export HF_HOME=/nobackup/ehath390/hf_cache
+export HF_HUB_CACHE="$HF_HOME/hub"
+export HF_DATASETS_CACHE="$HF_HOME/datasets"
+QWEN_MODEL="$(cat .venv-qwen38/model-path)"
+nvidia-smi --query-gpu=name,memory.free,memory.total --format=csv
+python - <<'PY'
+import torch, transformers
+print("PyTorch", torch.__version__, "Transformers", transformers.__version__)
+assert torch.cuda.is_available(), "Request a GPU and check the CUDA-enabled PyTorch installation"
+print(torch.cuda.get_device_name(0), "BF16 supported:", torch.cuda.is_bf16_supported())
+PY
+```
+
+Check that the intended GPU is visible and has enough free memory for the weights plus inference. If the CUDA check fails, fix the GPU allocation or PyTorch installation before continuing. Start with GSM8K. The first load can take time because the runner also reads the checkpoint files to calculate a checksum for resume.
+
+```bash
+python run_experiment.py --dataset gsm8k --num-questions 5 --seed 42 \
+  --model "$QWEN_MODEL" --sample-file runs/gemma_gsm8k_5/dataset_sample.json \
+  --output-dir runs/qwen38_27b_gsm8k_5
+python evaluate.py --run-dir runs/qwen38_27b_gsm8k_5
+
+python run_experiment.py --dataset arc --num-questions 5 --seed 42 \
+  --model "$QWEN_MODEL" --sample-file runs/gemma_arc_5/dataset_sample.json \
+  --output-dir runs/qwen38_27b_arc_5
+python evaluate.py --run-dir runs/qwen38_27b_arc_5
+```
+
+Each pilot runs all five methods. Check for five completed questions in `config.json` and five method rows in `summary.csv`. Review `invalid_generation_rate` and look for missing `FINAL_ANSWER` lines in `generations.jsonl`. See section 7 for the remaining metrics.
+
+### D. Run the larger comparisons
+
+Use the same GPU session setup from step C. These commands reuse the 100 GSM8K and 60 ARC questions selected for Gemma. A saved sample is sufficient even if the corresponding Gemma experiment was interrupted.
+
+```bash
+python run_experiment.py --dataset gsm8k --num-questions 100 --seed 42 \
+  --model "$QWEN_MODEL" --sample-file runs/gemma_gsm8k_100/dataset_sample.json \
+  --output-dir runs/qwen38_27b_gsm8k_100
+python evaluate.py --run-dir runs/qwen38_27b_gsm8k_100
+
+python run_experiment.py --dataset arc --num-questions 60 --seed 42 \
+  --model "$QWEN_MODEL" --sample-file runs/gemma_arc_60/dataset_sample.json \
+  --output-dir runs/qwen38_27b_arc_60
+python evaluate.py --run-dir runs/qwen38_27b_arc_60
+```
+
+To resume, repeat the interrupted `run_experiment.py` command with `--resume` appended. Keep the same model path, seed, sample and output directory. If a sample file is missing on the GPU machine, copy it there for a paired comparison. For a fresh selection, omit `--sample-file` and allow dataset access. To switch back to the Gemma environment, run `deactivate` and then `source .venv/bin/activate`.
 
 ## 1. Set up the Python environment
 
@@ -231,7 +360,7 @@ Compare `calls_per_question`, `avg_input_tokens`, `avg_output_tokens`, `avg_tota
 - `total_attributed_seconds` sums generation latency for one method. `total_experiment_wall_seconds` measures the entire run, including setup and gaps between resumed sessions. The wall time is repeated in each row. Adding method totals double-counts the shared calls.
 - `accuracy_comparison.png` shows accuracy by call budget. `average_tokens.png` splits input and output consumption. `average_inference_time.png` shows measured latency. `accuracy_vs_tokens.png` places accuracy against mean tokens per question. `correction_degradation.png` shows group changes against the single-agent and voting-3 references.
 
-Report the Gemma model identifier, dataset sample, and hardware alongside the results. Bootstrap intervals compare methods within that Gemma run; they do not compare GSM8K with ARC, since these are different datasets and question sets.
+Report the model identifier, dataset sample, thinking setting and hardware alongside the results. Bootstrap intervals compare methods within one run. For timing comparisons across models, use the same GPU and record the software versions.
 
 ## Troubleshooting
 
