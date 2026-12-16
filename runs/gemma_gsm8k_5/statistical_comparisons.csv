@@ -1,9 +1,17 @@
 dataset,method,reference,n_questions,accuracy_difference,ci_95_low,ci_95_high,bootstrap_iterations,bootstrap_seed,interval
-gsm8k,voting_3,single_agent,5,0.2,0.0,0.6,10000,2024,paired percentile
-gsm8k,voting_6,single_agent,5,0.2,0.0,0.6,10000,2024,paired percentile
-gsm8k,debate_standard,single_agent,5,0.2,0.0,0.6,10000,2024,paired percentile
-gsm8k,debate_critical,single_agent,5,0.2,0.0,0.6,10000,2024,paired percentile
+gsm8k,voting_3,single_agent,5,0.0,0.0,0.0,10000,2024,paired percentile
+gsm8k,voting_6,single_agent,5,0.0,0.0,0.0,10000,2024,paired percentile
+gsm8k,debate_standard,single_agent,5,0.0,0.0,0.0,10000,2024,paired percentile
+gsm8k,debate_critical,single_agent,5,0.0,0.0,0.0,10000,2024,paired percentile
+gsm8k,voting_3_adaptive,single_agent,5,0.0,0.0,0.0,10000,2024,paired percentile
+gsm8k,voting_6_adaptive,single_agent,5,0.0,0.0,0.0,10000,2024,paired percentile
+gsm8k,debate_standard_adaptive,single_agent,5,0.0,0.0,0.0,10000,2024,paired percentile
+gsm8k,debate_critical_adaptive,single_agent,5,0.0,0.0,0.0,10000,2024,paired percentile
 gsm8k,debate_standard,voting_3,5,0.0,0.0,0.0,10000,2024,paired percentile
 gsm8k,debate_standard,voting_6,5,0.0,0.0,0.0,10000,2024,paired percentile
 gsm8k,debate_critical,voting_3,5,0.0,0.0,0.0,10000,2024,paired percentile
 gsm8k,debate_critical,voting_6,5,0.0,0.0,0.0,10000,2024,paired percentile
+gsm8k,voting_3_adaptive,voting_3,5,0.0,0.0,0.0,10000,2024,paired percentile
+gsm8k,voting_6_adaptive,voting_6,5,0.0,0.0,0.0,10000,2024,paired percentile
+gsm8k,debate_standard_adaptive,debate_standard,5,0.0,0.0,0.0,10000,2024,paired percentile
+gsm8k,debate_critical_adaptive,debate_critical,5,0.0,0.0,0.0,10000,2024,paired percentile

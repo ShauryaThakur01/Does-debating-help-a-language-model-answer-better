@@ -23,7 +23,7 @@ arc,AKDE&ED_2008_8_48,debate_standard,3,A,A,A,True,True,False,False,False,False
 arc,AKDE&ED_2008_8_48,debate_critical,1,A,A,A,True,True,False,False,False,False
 arc,AKDE&ED_2008_8_48,debate_critical,2,A,A,A,True,True,False,False,False,False
 arc,AKDE&ED_2008_8_48,debate_critical,3,A,A,A,True,True,False,False,False,False
-arc,Mercury_7210455,debate_standard,1,C,C,C,True,True,False,False,False,False
+arc,Mercury_7210455,debate_standard,1,C,C,A,True,False,False,False,False,True
 arc,Mercury_7210455,debate_standard,2,C,C,C,True,True,False,False,False,False
 arc,Mercury_7210455,debate_standard,3,C,C,C,True,True,False,False,False,False
 arc,Mercury_7210455,debate_critical,1,C,C,C,True,True,False,False,False,False

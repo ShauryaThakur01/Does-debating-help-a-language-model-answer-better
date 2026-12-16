@@ -1,0 +1,17 @@
+dataset,method,reference,n_questions,accuracy_difference,ci_95_low,ci_95_high,bootstrap_iterations,bootstrap_seed,interval
+arc,voting_3,single_agent,60,0.016666666666666666,-0.03333333333333333,0.06666666666666667,10000,2024,paired percentile
+arc,voting_6,single_agent,60,0.0,-0.06666666666666667,0.06666666666666667,10000,2024,paired percentile
+arc,debate_standard,single_agent,60,0.016666666666666666,0.0,0.05,10000,2024,paired percentile
+arc,debate_critical,single_agent,60,-0.016666666666666666,-0.08333333333333333,0.03333333333333333,10000,2024,paired percentile
+arc,voting_3_adaptive,single_agent,60,0.016666666666666666,-0.03333333333333333,0.06666666666666667,10000,2024,paired percentile
+arc,voting_6_adaptive,single_agent,60,-0.016666666666666666,-0.08333333333333333,0.03333333333333333,10000,2024,paired percentile
+arc,debate_standard_adaptive,single_agent,60,0.016666666666666666,0.0,0.05,10000,2024,paired percentile
+arc,debate_critical_adaptive,single_agent,60,-0.016666666666666666,-0.08333333333333333,0.03333333333333333,10000,2024,paired percentile
+arc,debate_standard,voting_3,60,0.0,-0.05,0.05,10000,2024,paired percentile
+arc,debate_standard,voting_6,60,0.016666666666666666,-0.05,0.1,10000,2024,paired percentile
+arc,debate_critical,voting_3,60,-0.03333333333333333,-0.08333333333333333,0.0,10000,2024,paired percentile
+arc,debate_critical,voting_6,60,-0.016666666666666666,-0.06666666666666667,0.03333333333333333,10000,2024,paired percentile
+arc,voting_3_adaptive,voting_3,60,0.0,0.0,0.0,10000,2024,paired percentile
+arc,voting_6_adaptive,voting_6,60,-0.016666666666666666,-0.05,0.0,10000,2024,paired percentile
+arc,debate_standard_adaptive,debate_standard,60,0.0,0.0,0.0,10000,2024,paired percentile
+arc,debate_critical_adaptive,debate_critical,60,0.0,0.0,0.0,10000,2024,paired percentile

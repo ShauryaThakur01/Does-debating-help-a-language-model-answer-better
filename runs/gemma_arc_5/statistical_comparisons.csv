@@ -3,7 +3,15 @@ arc,voting_3,single_agent,5,0.0,0.0,0.0,10000,2024,paired percentile
 arc,voting_6,single_agent,5,0.0,0.0,0.0,10000,2024,paired percentile
 arc,debate_standard,single_agent,5,0.0,0.0,0.0,10000,2024,paired percentile
 arc,debate_critical,single_agent,5,0.0,0.0,0.0,10000,2024,paired percentile
+arc,voting_3_adaptive,single_agent,5,0.0,0.0,0.0,10000,2024,paired percentile
+arc,voting_6_adaptive,single_agent,5,0.0,0.0,0.0,10000,2024,paired percentile
+arc,debate_standard_adaptive,single_agent,5,0.0,0.0,0.0,10000,2024,paired percentile
+arc,debate_critical_adaptive,single_agent,5,0.0,0.0,0.0,10000,2024,paired percentile
 arc,debate_standard,voting_3,5,0.0,0.0,0.0,10000,2024,paired percentile
 arc,debate_standard,voting_6,5,0.0,0.0,0.0,10000,2024,paired percentile
 arc,debate_critical,voting_3,5,0.0,0.0,0.0,10000,2024,paired percentile
 arc,debate_critical,voting_6,5,0.0,0.0,0.0,10000,2024,paired percentile
+arc,voting_3_adaptive,voting_3,5,0.0,0.0,0.0,10000,2024,paired percentile
+arc,voting_6_adaptive,voting_6,5,0.0,0.0,0.0,10000,2024,paired percentile
+arc,debate_standard_adaptive,debate_standard,5,0.0,0.0,0.0,10000,2024,paired percentile
+arc,debate_critical_adaptive,debate_critical,5,0.0,0.0,0.0,10000,2024,paired percentile

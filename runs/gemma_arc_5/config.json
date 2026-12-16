@@ -1,6 +1,6 @@
 {
-  "schema_version": 1,
-  "run_id": "89209cde-4afd-40ca-b9c1-d4783a3e6dc1",
+  "schema_version": 2,
+  "run_id": "b9adea0f-3b52-4510-8c2e-998a3d4546cf",
   "settings": {
     "dataset": "arc",
     "num_questions": 5,
@@ -15,13 +15,17 @@
       "voting_3",
       "voting_6",
       "debate_standard",
-      "debate_critical"
+      "debate_critical",
+      "voting_3_adaptive",
+      "voting_6_adaptive",
+      "debate_standard_adaptive",
+      "debate_critical_adaptive"
     ],
     "revision_instructions": {
       "debate_standard": "Consider the other participants' answers and reasoning. Decide whether to keep or revise your answer and briefly explain your conclusion.",
       "debate_critical": "Critically check each participant's reasoning, including your own. Look for logical or mathematical errors, verify relevant calculations or factual claims, and briefly explain why keeping or revising your answer is justified."
     },
-    "prompt_source_sha256": "c735af86be62b2d445599bbe428eb75d7856f161ba52ef8aabdb6abfea77e3dd",
+    "prompt_source_sha256": "56fb19505336cee395c7ed6fccf49d8d159829fd96789e977c47b902b8676433",
     "decoding": {
       "do_sample": true,
       "num_beams": 1,
@@ -41,19 +45,19 @@
     "Mercury_7210455"
   ],
   "sample_source": null,
-  "started_at": "2026-12-08T14:10:04.459920+00:00",
-  "completed_at": "2026-12-08T14:13:46.250859+00:00",
+  "started_at": "2026-12-16T13:05:01.746663+00:00",
+  "completed_at": "2026-12-16T13:09:28.424735+00:00",
   "status": "complete",
   "completed_questions": 5,
-  "total_experiment_wall_seconds": 221.79096236100304,
+  "total_experiment_wall_seconds": 266.67809205999947,
   "sessions": [
     {
-      "started_at": "2026-12-08T14:10:04.459920+00:00",
-      "finished_at": "2026-12-08T14:13:46.250859+00:00",
+      "started_at": "2026-12-16T13:05:01.746663+00:00",
+      "finished_at": "2026-12-16T13:09:28.424735+00:00",
       "resumed": false,
       "python": "3.12.3 (main, Nov 25 2026, 18:13:16) [GCC 13.3.0]",
-      "platform": "Linux-6.8.0-151-generic-x86_64-with-glibc2.39",
-      "pid": 895714,
+      "platform": "Linux-6.8.0-155-generic-x86_64-with-glibc2.39",
+      "pid": 802103,
       "packages": {
         "torch": "2.15.0",
         "transformers": "4.57.6",
