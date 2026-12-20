@@ -1,0 +1,398 @@
+% Note that this template is based on the IJCAI20 template.
+% The preparation of the IJCAI20 template files was supported by Schlumberger
+% Palo Alto Research, AT\&T Bell Laboratories, and Morgan Kaufmann Publishers.
+% Shirley Jowell, of Morgan Kaufmann Publishers, and Peter F.
+% Patel-Schneider, of AT\&T Bell Laboratories collaborated on their
+% preparation.
+
+\documentclass{article}
+\pdfpagewidth=8.5in % Don't change.
+\pdfpageheight=11in % Don't change.
+\usepackage{Report} % This needs to be included! It's the IJCAI20 .sty file.
+
+% the following package is optional:
+%\usepackage{latexsym}
+
+% See https://www.overleaf.com/learn/latex/theorems_and_proofs
+% for a nice explanation of how to define new theorems, but keep
+% in mind that the amsthm package is already included in this
+% template and that you must *not* alter the styling.
+
+% named.bst is the unmodified IJCAI author-kit style required by Report.sty.
+\title{When Does Debate Help Beyond Voting?\\
+A Paired Study of Gemma 3 on GSM8K and ARC-Challenge}
+
+\author{
+  Shaurya Thakur \And Vigneshwararaj Sathianarayanan
+  \affiliations Link\"{o}ping University, TDDE13
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Given three answers and three more calls to a language model, should we sample fresh answers or ask the original agents to reconsider? We compared both choices using Gemma~3 4B on 100 GSM8K mathematics problems and 60 ARC-Challenge science questions. On GSM8K, a single answer scored 85\%, three independent votes scored 88\%, and six scored 90\%. One round of standard debate reached 93\%. Three of the five gains over the initial vote occurred when all six independent responses lacked a valid final answer. On the other 97 problems, standard debate and six votes each solved 90. On ARC-Challenge, standard debate and three votes both solved 49 of 60 questions. Explicitly asking agents to check for errors yielded lower scores on both samples. Standard debate used nearly twice as many tokens as six independent answers, yet took less generation time. The clearest benefit of revision was recovering unfinished mathematics answers. Evidence that exchanging reasoning improves on six independent answers remains limited.
+\end{abstract}
+
+\section{Introduction}
+
+A large language model can set up a calculation correctly and still get the sum wrong. In one of our experiments, two agents wrote that $26+26+13+65$ equals 128. A third gave the correct total of 130. A vote selected 128. After the agents read one another's work, both mistaken agents switched to 130, while the initially correct agent switched to 128. The group improved even as one participant adopted an error. A final accuracy score alone would hide this exchange.
+
+In multi-agent debate, participants inspect one another's reasoning before settling on an answer. Sharing arguments can expose a mistake or spread it to the whole group. Even without communication, sampling several responses and choosing the most common answer can improve accuracy \cite{wang2023consistency}. A gain over a single response therefore tells us little about the value of communication itself.
+
+We build on the finding by \citeauthor{smit2024mad} \shortcite{smit2024mad} that debate performance depends on the protocol and that simpler alternatives can be competitive when cost and time are considered. We keep the first three answers fixed and compare stopping, sampling three more answers and asking the same three agents to revise. The two six-call strategies differ in what the model reads. Each revision processes the conversation, whereas a fresh sample starts with the question.
+
+We ask four questions about this decision.
+\begin{description}
+\item[RQ1] How does one round of debate compare with a single response, a vote over the three starting answers, and a vote over six independent answers?
+\item[RQ2] Does explicitly requesting a critical check improve on a general invitation to reconsider?
+\item[RQ3] Which errors does revision correct, and how often does it overturn a correct answer?
+\item[RQ4] What do these changes cost in input tokens, generated tokens and inference time?
+\end{description}
+
+We also test whether confidence scores or rankings change the vote. By tracing individual revisions, we distinguish corrections of valid answers from recovery of missing answers.
+
+\section{Background and Related Work}
+
+\subsection{Independent reasoning and aggregation}
+
+Chain-of-thought prompting can improve performance on multi-step tasks by eliciting intermediate reasoning \cite{wei2022cot}. A single explanation, however, represents only one path through a problem. Self-consistency samples several paths and aggregates their final answers \cite{wang2023consistency}. Its appeal is that different valid derivations can support the same result while errors may be dispersed. Repeated errors from the same model can also concentrate on a single wrong result, as in the opening example.
+
+\citeauthor{taubenfeld2025confidence} \shortcite{taubenfeld2025confidence} found that confidence-informed aggregation could reach comparable accuracy with fewer sampled paths. We test how well the reported confidence separates competing numerical answers. For multiple-choice questions, a ranking also reveals which options an agent prefers if its first choice loses.
+
+\subsection{What does interaction add?}
+
+\citeauthor{du2024debate} \shortcite{du2024debate} showed improvements in reasoning and factuality when multiple model instances exchanged solutions over successive rounds. A different design by \citeauthor{liang2024divergent} \shortcite{liang2024divergent} encourages opposing arguments and relies on a judge to manage the exchange. Comparing these systems mixes the effects of generating alternatives, evaluating them and choosing among them.
+
+\citeauthor{smit2024mad} \shortcite{smit2024mad} compared several debate protocols with alternatives including self-consistency. Their results varied with hyperparameters, and changing how readily participants agreed improved some configurations. More recently, \citeauthor{choi2025vote} \shortcite{choi2025vote} found that voting accounted for much of the apparent benefit of debate across seven benchmarks. We therefore compare debate with both the initial vote and a second vote that spends the same number of calls as debate on independent samples.
+
+\subsection{Reconsideration and conformity}
+
+A request to double-check can lead a model away from a correct answer when external feedback is unavailable \cite{huang2024self}. Peer messages provide additional evidence, but participants using the same checkpoint can share misconceptions. Experiments on conformity show that language models sometimes yield to an incorrect group opinion \cite{weng2025conformity}. We therefore ask agents to check for errors in one condition and count improvements and regressions separately. We can observe when an agent adopts a peer's answer. Establishing that agreement pressure caused the change would require controlling the content of peer messages.
+
+\section{Methodology}
+\label{sec:methods}
+
+\subsection{Questions and model}
+
+We drew 100 questions from the GSM8K \texttt{main} test split \cite{cobbe2021gsm} and 60 from the ARC-Challenge test split \cite{clark2018arc}. GSM8K requires a numerical answer to a mathematics word problem. ARC asks the model to select a labelled option for a science question. For each dataset we sampled row indices without replacement using Python's \texttt{random.Random(42).sample}. We preserved the question text and, for ARC, the supplied option order and labels. All methods used the same saved questions within each dataset. Reference answers were available only to the scorer. We performed no training or fine-tuning.
+
+% Full model revision 093f9f388b31de276ce2de164bdc2081324b9767.
+Each call used the same instruction-tuned model from the Gemma~3 family \cite{gemma2025}. We loaded the local snapshot of \texttt{google/gemma-3-4b-it} with commit prefix \texttt{093f9f388b31}. Inference ran in bfloat16 on one NVIDIA RTX 4000 Ada Generation GPU with Python 3.12.3, PyTorch 2.15.0+cu132 and Transformers 4.57.6. We applied the checkpoint's chat template and sampled one sequence per call with temperature 0.7, top-$p$ of 0.9, top-$k$ of 50 and a limit of 512 new tokens. We used one beam and the same decoding settings for initial and revised responses.
+
+\subsection{Shared responses and revision}
+
+Each agent has its own sampled response and conversation history. Agents share one set of model weights. Each initial call receives the question, any choices and a request for a short explanation. We ask for confidence from 0 to 100 on GSM8K or an ordered list of labels on ARC, followed by a separate \texttt{FINAL\_ANSWER} line. We supply no worked examples, tools or external sources.
+
+\begin{table}[t]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lccc@{}}
+\hline
+Method & Initial calls & Revisions & Ballots \\
+\hline
+Single & $I_1$ & --- & $I_1$ \\
+Voting-3 & $I_{1:3}$ & --- & $I_{1:3}$ \\
+Voting-6 & $I_{1:6}$ & --- & $I_{1:6}$ \\
+Standard debate & $I_{1:3}$ & $S_{1:3}$ & $S_{1:3}$ \\
+Critical debate & $I_{1:3}$ & $C_{1:3}$ & $C_{1:3}$ \\
+\hline
+\end{tabular*}
+\caption{Calls used by each method for one question. $I_{1:3}$ denotes the first three independent responses. $S$ and $C$ denote separate sets of revisions from those same responses. Only the last column enters the decision.}
+\label{tab:plan}
+\end{table}
+
+Table~\ref{tab:plan} shows how we reuse six initial samples. The first sample serves as the single agent. Voting-3 uses the first three samples and Voting-6 uses all six. Both debates start from the first three samples. For each participant, we reconstruct the original conversation with its own response as the assistant message. A new user message includes the other two initial responses verbatim, identified by participant number, followed by a revision instruction and the output requirements.
+
+\paragraph{Standard debate.}
+Each agent considers the other two answers and their reasoning, decides whether to keep or change its own answer, and briefly explains its conclusion.
+
+\paragraph{Critical debate.}
+Each agent checks all three arguments, including its own, for logical or mathematical errors. It is asked to verify relevant calculations or factual claims and justify its decision. We designed this prompt to encourage scrutiny of apparent agreement \cite{smit2024mad,huang2024self}. Every participant revises only its own answer. Neither protocol assigns an opponent or a judge.
+
+Each agent revises once. Although calls run sequentially, no agent sees any revisions or initial samples four through six. Only revised answers vote.
+
+The runner derives seeds from the base seed 42, dataset, question identifier and stage using SHA-256, then offsets the result by agent index. Initial samples have distinct seeds. Corresponding revisions use matching seeds across prompts. A separate seed determines which debate runs first on each question. Only the revision instruction differs between paired prompts.
+
+\subsection{Parsing and voting}
+
+The scorer accepts common bold markup but requires exactly one final-answer marker, on the last nonblank line. For GSM8K it reads the reference number following the last \texttt{\#\#\#\#} delimiter. It normalizes signed decimals, grouped thousands, trailing decimal zeros and signed zero before exact comparison. Answers with units or extra text fail the numeric check. For ARC the scorer uppercases the predicted label, checks membership in the available choices and compares it with the answer key. A missing or malformed answer is invalid. All voting rules ignore invalid ballots. If none remain, the group prediction is invalid and scores zero.
+
+\paragraph{Plurality.}
+Each valid response casts one vote. The most frequent answer wins even without an absolute majority. For a tie, the runner sorts the tied answers and draws one using a seed derived from the run seed, dataset, question identifier and a tie tag. This makes tied decisions reproducible across methods with the same tied options.
+
+\paragraph{Adaptive voting.}
+A fixed rule selects an aggregation method by answer format. On GSM8K we sum the stated confidence values for each candidate and select the largest sum. This is a linear weighting inspired by \citeauthor{taubenfeld2025confidence} \shortcite{taubenfeld2025confidence}. A missing or malformed confidence receives weight 50. If every weight is zero we use plurality. Tied sums use the same seeded draw.
+
+On ARC we use a variant of Ranked Pairs \cite{tideman1987clones}. We put the final answer first and use the stated ranking to order the other labels. Omitted labels tie at the bottom. A malformed ranking leaves just the final answer above the rest. We count preferences for each pair of labels and process strict pairwise wins in decreasing order of support, breaking equal support by fewer opposing votes. We add each win as a directed edge unless it creates a cycle. A label with no incoming edge wins. A seeded permutation resolves remaining ordering ties and selects among multiple unbeaten labels.
+
+We apply both rules to Voting-3, Voting-6 and each debate. With the single response this yields nine predictions per question. Since every prompt requests the additional ballot field, this comparison isolates the effect of counting it. We did not test the effect of requesting it.
+
+\subsection{Outcomes and uncertainty}
+
+For question $i$ and method $m$, let $y_{im}=1$ for an exact match to the reference and $0$ otherwise. Let $u_{im}$ indicate an invalid group prediction. With $n$ questions, accuracy and the invalid prediction rate are
+\[
+ A_m=\frac{1}{n}\sum_i y_{im}, \qquad
+ U_m=\frac{1}{n}\sum_i u_{im}.
+\]
+For a baseline $b$, let $W_b$ and $R_b$ be its sets of wrong and right answers, respectively. The correction and degradation rates are
+\[
+ C_{m|b}=\frac{\sum_{i\in W_b}y_{im}}{|W_b|}, \qquad
+ D_{m|b}=\frac{\sum_{i\in R_b}(1-y_{im})}{|R_b|}.
+\]
+Invalid answers belong to $W_b$ for the baseline. Rates with zero denominators are undefined. Because the denominators differ, accuracy changes by the difference in counts (corrections minus losses) divided by $n$.
+
+We compare group predictions with the single response and, for each plurality debate, with Voting-3. The second comparison holds the three starting answers fixed. At the individual level we pair each agent with its own revision and pool the $3n$ pairs by prompt. We use these counts descriptively because agents share questions and messages.
+
+For the paired percentile bootstrap, the evaluator resamples $n$ question identifiers with replacement 10,000 times using seed 2024. Each draw preserves both predictions for a question. The 2.5th and 97.5th percentiles of the resampled mean differences form a 95\% interval. These exploratory intervals describe question sampling conditional on the recorded responses. They do not capture variation across generation seeds or adjust for multiple comparisons.
+
+\subsection{Computational cost and data integrity}
+
+Let $J_{im}$ be all calls required to run method $m$ on question $i$. For a call $j$, let $p_j$ and $g_j$ count prompt and generated token IDs, and let $t_j$ be generation time in seconds. We report the per-question means
+\[
+ T_m=\frac{1}{n}\sum_i\sum_{j\in J_{im}}(p_j+g_j), \qquad
+ L_m=\frac{1}{n}\sum_i\sum_{j\in J_{im}}t_j .
+\]
+Input counts include the chat template and all repeated messages. Output counts include every generated ID before decoding. We time \texttt{model.generate} with GPU synchronization before and after the call. The timer excludes model loading, tokenization, text decoding and voting. The sum measures sequential generation time. Parallel deployment could yield different latency.
+
+Both voting rules inherit the same generation cost. Each debate uses six calls, including the three initial answers. Sharing responses reduces the full comparison to 12 calls per question (six initial and six revisions).
+
+% Results at repository revision 27ffae9. Both run folders contain
+% config.json, dataset_sample.json, generations.jsonl, question_results.csv,
+% answer_transitions.csv, statistical_comparisons.csv and summary.csv.
+% runs/gemma_gsm8k_100_recovered and runs/gemma_arc_60_recovered
+We used both complete recovered runs. The original logs contained eight duplicate records for GSM8K and 51 for ARC after interrupted runs. We verified that the recovered logs retain the first record for each selected question and that duplicate records agree on every method's final answer. We checked record integrity, answers and costs against the saved samples and summaries. Excluding duplicates and pilots left 1,920 calls for 160 questions. Overlapping sessions may have affected measured times.
+
+% The plotted values come from the two statistical_comparisons.csv files.
+% Both axes map one percentage point to 4.4 pt, with zero at 148 and 349.
+\begin{figure*}[t]
+\centering
+\small
+\setlength{\unitlength}{1pt}
+\newcommand{\cirow}[5]{%
+  \put(#1,#2){\line(1,0){#3}}%
+  \put(#1,#2){\makebox(0,0){\rule{0.6pt}{5pt}}}%
+  \put(#4,#2){\makebox(0,0){\rule{0.6pt}{5pt}}}%
+  \put(#5,#2){\circle*{4.5}}}
+\begin{picture}(501,170)
+\put(0,160){\makebox(0,0)[l]{\textbf{Difference in accuracy}}}
+\put(104,160){\makebox(110,0){\textbf{GSM8K}}}
+\put(305,160){\makebox(110,0){\textbf{ARC-Challenge}}}
+\put(229,160){\makebox(0,0)[l]{\textbf{pp [95\% CI]}}}
+\put(430,160){\makebox(0,0)[l]{\textbf{pp [95\% CI]}}}
+\put(0,151){\line(1,0){501}}
+\thinlines
+\multiput(148,15)(0,3){44}{\line(0,1){1.3}}
+\multiput(349,15)(0,3){44}{\line(0,1){1.3}}
+\put(104,14){\line(1,0){110}}
+\multiput(104,11)(22,0){6}{\line(0,1){3}}
+\put(104,4){\makebox(0,0){$-10$}}
+\put(126,4){\makebox(0,0){$-5$}}
+\put(148,4){\makebox(0,0){$0$}}
+\put(170,4){\makebox(0,0){$5$}}
+\put(192,4){\makebox(0,0){$10$}}
+\put(214,4){\makebox(0,0){$15$}}
+\put(305,14){\line(1,0){110}}
+\multiput(305,11)(22,0){6}{\line(0,1){3}}
+\put(305,4){\makebox(0,0){$-10$}}
+\put(327,4){\makebox(0,0){$-5$}}
+\put(349,4){\makebox(0,0){$0$}}
+\put(371,4){\makebox(0,0){$5$}}
+\put(393,4){\makebox(0,0){$10$}}
+\put(415,4){\makebox(0,0){$15$}}
+\linethickness{0.7pt}
+\put(0,140){\makebox(0,0)[l]{Voting-3 $-$ Single}}
+\cirow{143.6}{140}{35.2}{178.8}{161.2}
+\put(229,140){\makebox(0,0)[l]{$3\;[-1,7]$}}
+\cirow{334.33}{140}{44}{378.33}{356.33}
+\put(430,140){\makebox(0,0)[l]{$1.7\;[-3.3,6.7]$}}
+\put(0,125){\makebox(0,0)[l]{Voting-6 $-$ Single}}
+\cirow{148}{125}{44}{192}{170}
+\put(229,125){\makebox(0,0)[l]{$5\;[0,10]$}}
+\cirow{319.67}{125}{58.67}{378.33}{349}
+\put(430,125){\makebox(0,0)[l]{$0\;[-6.7,6.7]$}}
+\put(0,106){\makebox(0,0)[l]{Standard $-$ Single}}
+\cirow{156.8}{106}{52.8}{209.6}{183.2}
+\put(229,106){\makebox(0,0)[l]{$8\;[2,14]$}}
+\cirow{349}{106}{22}{371}{356.33}
+\put(430,106){\makebox(0,0)[l]{$1.7\;[0,5]$}}
+\put(0,91){\makebox(0,0)[l]{Critical $-$ Single}}
+\cirow{156.8}{91}{48.4}{205.2}{178.8}
+\put(229,91){\makebox(0,0)[l]{$7\;[2,13]$}}
+\cirow{312.33}{91}{51.33}{363.67}{341.67}
+\put(430,91){\makebox(0,0)[l]{$-1.7\;[-8.3,3.3]$}}
+\put(0,72){\makebox(0,0)[l]{Standard $-$ Voting-3}}
+\cirow{152.4}{72}{39.6}{192}{170}
+\put(229,72){\makebox(0,0)[l]{$5\;[1,10]$}}
+\cirow{327}{72}{44}{371}{349}
+\put(430,72){\makebox(0,0)[l]{$0\;[-5,5]$}}
+\put(0,57){\makebox(0,0)[l]{Critical $-$ Voting-3}}
+\cirow{152.4}{57}{30.8}{183.2}{165.6}
+\put(229,57){\makebox(0,0)[l]{$4\;[1,8]$}}
+\cirow{312.33}{57}{36.67}{349}{334.33}
+\put(430,57){\makebox(0,0)[l]{$-3.3\;[-8.3,0]$}}
+\put(0,38){\makebox(0,0)[l]{Standard $-$ Voting-6}}
+\cirow{139.2}{38}{44}{183.2}{161.2}
+\put(229,38){\makebox(0,0)[l]{$3\;[-2,8]$}}
+\cirow{327}{38}{66}{393}{356.33}
+\put(430,38){\makebox(0,0)[l]{$1.7\;[-5,10]$}}
+\put(0,23){\makebox(0,0)[l]{Critical $-$ Voting-6}}
+\cirow{134.8}{23}{44}{178.8}{156.8}
+\put(229,23){\makebox(0,0)[l]{$2\;[-3,7]$}}
+\cirow{319.67}{23}{44}{363.67}{341.67}
+\put(430,23){\makebox(0,0)[l]{$-1.7\;[-6.7,3.3]$}}
+\end{picture}
+\caption{Paired accuracy differences in percentage points (pp). Dots mark the observed difference and bars show 95\% bootstrap intervals. Values to the right of the dotted zero line favour the first method. The bottom two rows hold the call count fixed at six.}
+\label{fig:paired}
+\end{figure*}
+
+\section{Results}
+
+\subsection{Accuracy across the two tasks}
+
+On GSM8K, moving from a single response to three votes gained 3 percentage points (pp). Six votes added 2~pp more. Standard debate scored highest at 93\%, followed by critical debate at 92\% (Table~\ref{tab:accuracy}). We use plurality unless stated otherwise.
+
+\begin{table}[t]
+\centering
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\hline
+ & \multicolumn{2}{c}{GSM8K ($n=100$)}
+ & \multicolumn{2}{c@{}}{ARC ($n=60$)}\\
+\cline{2-3}\cline{4-5}
+Method & Main & Adapt. & Main & Adapt.\\
+\hline
+Single & 85 & --- & 48 & ---\\
+Voting-3 & 88 & 88 & \textbf{49} & \textbf{49}\\
+Voting-6 & 90 & 90 & 48 & 47\\
+Standard & \textbf{93} & \textbf{93} & \textbf{49} & \textbf{49}\\
+Critical & 92 & 92 & 47 & 47\\
+\hline
+\end{tabular*}
+\caption{Correct predictions. Main uses a single answer or plurality. Adapt.\ uses confidence on GSM8K and Ranked Pairs on ARC. Bold indicates the highest counts.}
+\label{tab:accuracy}
+\end{table}
+
+Figure~\ref{fig:paired} shows how the baseline affects the comparison. Standard debate gained 8~pp over a single answer, with a paired 95\% interval of $[2,14]$~pp. Its advantage over Voting-3 was 5~pp $[1,10]$. Against Voting-6, standard debate won on five questions and lost on two. The estimated gain of 3~pp had an interval of $[-2,8]$. Critical debate showed a similar pattern, with a 2~pp gain over Voting-6 and an interval of $[-3,7]$. Both six-call intervals include zero.
+
+On ARC, both the single agent and Voting-6 scored 48/60 (80.0\%). Voting-3 and standard debate each scored 49/60 (81.7\%). Critical debate scored 47/60 (78.3\%). One question shifts accuracy by $100/60\approx1.67$~pp, so small changes in the count alter the ordering. Every ARC interval in Figure~\ref{fig:paired} includes zero.
+
+Standard debate succeeded where critical failed on one GSM8K and two ARC questions. Critical never succeeded where standard failed. This direct prompt comparison is descriptive.
+
+\subsection{How often did the voting rule matter?}
+
+The two rules agreed on all 400 GSM8K decisions across the four multi-response methods. Of 566 valid initial numerical answers, 498 reported confidence 100 and 67 reported 95. One lacked a usable confidence value. Of the 50 valid but wrong answers, 45 also reported 100. This concentration left little opportunity for confidence to overturn a numerical majority.
+
+On ARC, the rules agreed on 239 of 240 decisions. For 50 of the 359 valid initial responses, the first ranked option differed from the final label. The rule gave the final label priority in each case. The only changed prediction occurred in Voting-6 on the sand-and-salt question examined below. Ranked Pairs reduced the score from 48 to 47, a difference of $-1.67$~pp with a paired interval of $[-5,0]$~pp. Each question contributes to four voting comparisons.
+
+\begin{table*}[t]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\hline
+ & & \multicolumn{2}{c}{GSM8K} & \multicolumn{2}{c@{}}{ARC-Challenge} \\
+\cline{3-4}\cline{5-6}
+Baseline & Method & Corrected & Degraded & Corrected & Degraded \\
+\hline
+Single & Voting-3 & 4/15 (26.7\%) & 1/85 (1.2\%) & 2/12 (16.7\%) & 1/48 (2.1\%) \\
+Single & Voting-6 & 6/15 (40.0\%) & 1/85 (1.2\%) & 2/12 (16.7\%) & 2/48 (4.2\%) \\
+Single & Standard & 9/15 (60.0\%) & 1/85 (1.2\%) & 1/12 (8.3\%) & 0/48 (0.0\%) \\
+Single & Critical & 8/15 (53.3\%) & 1/85 (1.2\%) & 1/12 (8.3\%) & 2/48 (4.2\%) \\
+\hline
+Voting-3 & Standard & 5/12 (41.7\%) & 0/88 (0.0\%) & 1/11 (9.1\%) & 1/49 (2.0\%) \\
+Voting-3 & Critical & 4/12 (33.3\%) & 0/88 (0.0\%) & 0/11 (0.0\%) & 2/49 (4.1\%) \\
+\hline
+Own initial answer & Standard & 25/46 (54.3\%) & 4/254 (1.6\%) & 6/33 (18.2\%) & 7/147 (4.8\%) \\
+Own initial answer & Critical & 20/46 (43.5\%) & 2/254 (0.8\%) & 5/33 (15.2\%) & 8/147 (5.4\%) \\
+\hline
+\end{tabular*}
+\caption{Changes in correctness. Each fraction gives changes over eligible cases. Only initially wrong answers can be corrected and only initially right answers can degrade. The first six rows compare final group decisions using plurality. The last two pool each participant's revisions against its own starting answer, before any vote.}
+\label{tab:changes}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrrrrr@{}}
+\hline
+& \multicolumn{4}{c}{GSM8K} & \multicolumn{4}{c@{}}{ARC-Challenge}\\
+\cline{2-5}\cline{6-9}
+Method & Input & Output & Total & Seconds & Input & Output & Total & Seconds\\
+\hline
+Single & 149.71 & 219.71 & 369.42 & 6.76 & 150.08 & 138.87 & 288.95 & 4.20\\
+Voting-3 & 449.13 & 658.76 & 1,107.89 & 20.00 & 450.25 & 412.85 & 863.10 & 12.43\\
+Voting-6 & 898.26 & 1,309.42 & 2,207.68 & 39.61 & 900.50 & 810.47 & 1,710.97 & 24.38\\
+Standard & 3,265.00 & 992.46 & 4,257.46 & 31.16 & 2,532.45 & 746.45 & 3,278.90 & 22.87\\
+Critical & 3,313.00 & 1,003.47 & 4,316.47 & 31.64 & 2,580.45 & 811.03 & 3,391.48 & 24.96\\
+\hline
+\end{tabular*}
+\caption{Mean tokens and synchronized generation time per question. Each method includes every call it needs, including the initial responses used for revision. Adaptive aggregation reuses these calls, so its generation costs are identical.}
+\label{tab:cost}
+\end{table*}
+
+\subsection{Corrections, losses and missing answers}
+
+Table~\ref{tab:changes} separates the two directions of change. Against the single GSM8K response, standard debate corrected nine errors and introduced one. Six of those nine corrections began with an invalid single response. Against the initial three votes, standard debate recovered five of twelve errors and critical debate recovered four. Both preserved all 88 initially correct group decisions.
+
+The single agent produced seven invalid GSM8K responses and one invalid ARC response. All eight reached the 512-token limit. Voting-3 and Voting-6 each lacked a valid prediction on the same three GSM8K questions. All 18 initial calls on those questions reached the limit. Both debate variants produced the reference answer on all three. No debate ended with an invalid group answer on either task. Every ARC group vote was valid.
+
+We examined the 97 GSM8K questions with a valid Voting-3 prediction as a post hoc check. On this subset, Voting-3 solved 88, Voting-6 solved 90, standard debate solved 90 and critical debate solved 89. Standard debate and Voting-6 each solved two questions the other missed. Thus the entire net three-question advantage of standard debate over Voting-6 came from the three questions with no valid initial vote. Because we selected this subset using the baseline output, we retain the full sample for our primary comparison.
+
+On ARC, standard debate fixed one Voting-3 error and lost one correct decision. Critical debate lost two and fixed none. At the individual level both prompts generated more losses than corrections on ARC. Standard revision lost seven correct individual answers but only one correct group decision.
+
+\subsection{Tokens and elapsed generation time}
+
+On GSM8K, standard debate used 3.84 times as many tokens as Voting-3 and took 1.56 times as long (Table~\ref{tab:cost}). Compared with Voting-6, it used 92.8\% more tokens but took 21.3\% less generation time. Standard debate read 3,265 tokens per problem compared with 898 for Voting-6, while generating about 317 fewer tokens.
+
+For ARC, standard debate required 3,279 tokens and 22.87 seconds per question to match Voting-3, which used 863 tokens and 12.43 seconds. It was slightly faster than Voting-6. Critical debate used the most tokens on both tasks and was the slowest method on ARC.
+
+\section{Discussion}
+
+\subsection{Which part of debate helped?}
+
+For RQ1, standard debate gained eight correct answers over the single response on GSM8K. Independent sampling alone gained five, consistent with the findings of \citeauthor{choi2025vote} \shortcite{choi2025vote}. Revision offered a further benefit. Agents could read work that the scorer could not use as a ballot.
+
+Consider GSM8K test item 1140. The question describes 18 scoops of mashed potatoes and a recipe requiring three potatoes per two scoops. The second initial response had already computed $18\times1.5=27$. It then restated the problem and ran out of tokens in the middle of another calculation. None of the six initial responses supplied a valid final line. Both debate prompts led all three participants to return 27 in the required format. Here revision made an existing solution usable. The calculation was already present before any discussion.
+
+The alphabet example from the introduction (GSM8K test item 546) shows a different mechanism. The first three answers were $(128,130,128)$, each with confidence 100. Standard revision yielded $(130,128,130)$. The second participant explicitly endorsed the other two initial answers while saying it did not need to revise its own response. Its final number nevertheless changed. The vote recovered the correct total even though the accompanying account of the change was unreliable. In Voting-6 the answers split evenly between 128 and 130, and the seeded tie-break selected 130. The two correct decisions arose from different changes in the vote.
+
+\subsection{Does critical review protect correct answers?}
+
+For RQ2, critical review reduced individual GSM8K losses from four to two but also reduced corrections from 25 to 20. Recovering an invalid initial answer accounted for 15 of the 25 standard corrections and 12 of the 20 critical corrections. The only difference in group correctness came from a question about a runner's speed (test item 93).
+
+Gerald originally takes 40 seconds to cover a fixed distance. The question says his speed increases by 10\%. The key gives 36 seconds, which corresponds to reducing time by 10\%. Dividing distance by the increased speed instead gives $40/1.1\approx36.36$ seconds. The standard group returned 36. Critical responses were 36.4, 36 and 36.36, and the seeded tie-break selected 36.36. We retained the published key for scoring. The one-point difference is therefore weak evidence about the relative quality of the reasoning.
+
+For RQ3, the ARC traces illustrate how the same exchange can correct and spread errors. On the question about separating sand and salt (\texttt{NAEP\_2000\_8\_S11+10}), agents must identify the item that would be unhelpful. Two of the first three chose the keyed magnet (A) and one chose a glass cup (B). In standard revision the two agents who chose A both moved to B. One explicitly endorsed the first agent's choice of the cup. The first agent itself moved to filter paper and a funnel (C). Critical revision selected C by two votes to one. Neither prompt preserved the initial correct decision.
+
+This was also the only item on which adaptive voting changed a group answer. Of six initial answers, three chose A, two C and one B. Plurality selected A. After the final labels were placed first, A beat C head-to-head and C beat D. The remaining pairs tied three to three. A and B therefore had no incoming edge, and the seeded order selected B. The loss reflects a tie between unbeaten alternatives. It provides little basis for ranking aggregation rules more generally.
+
+A shared initial error proved particularly hard to dislodge. On four GSM8K and six ARC questions, all three agents initially gave the same valid but wrong answer. Both debate prompts returned that answer in all ten cases. On ARC, the number of unanimous valid decisions rose from 51 to 54 under either prompt, while unanimously wrong decisions rose from six to eight.
+In five of the seven individual ARC losses under standard debate, the new answer matched a peer's initial error. This is compatible with conformity \cite{weng2025conformity}. Shared background knowledge, similar reasoning errors and independent resampling could also produce such matches. Our observations cannot distinguish these causes.
+
+\subsection{Which strategy is worth its cost?}
+
+For RQ4, Voting-6 used roughly half the tokens of standard debate, but standard debate finished sooner on both samples. Longer prompts and shorter completions can coexist because a revision can refer to work already present in context. The timing data are consistent with a benefit from generating fewer output tokens, although we did not time prompt processing and output generation separately.
+
+For ARC, we would choose Voting-3. It matched the highest observed accuracy while saving 10.44 seconds per question relative to standard debate. For GSM8K, standard debate achieved the highest measured accuracy and required less time than six independent calls, at a substantial input cost. This supports the emphasis of \citeauthor{smit2024mad} \shortcite{smit2024mad} on evaluating debate against competitive baselines under explicit resource constraints. Here the choice also depends on how often the first responses finish in a usable form.
+
+\section{Limitations and Future Work}
+
+We studied one instruction-tuned checkpoint, one sampling seed, two small test subsets and one round of revision. Agents differed in sampled histories but shared their model and instructions. The task comparison also changes the answer format, the subject matter and the adaptive rule. We cannot isolate which of these differences produced the contrast between datasets. Repeating the paired design over multiple seeds, larger samples and additional checkpoints would show how often the observed ordering persists.
+
+Exact matching is reproducible but conflates reasoning, answer formatting and agreement with the key. Our examples were selected to clarify observed changes and cannot establish how common a reasoning failure is. A blinded review of disagreements could separate arithmetic mistakes, ambiguous references, truncation and copying. The bootstrap intervals are particularly sensitive to the small number of questions where methods disagree.
+
+The most informative next control would give each agent another call with only its own initial work. A second control could request a final line only when extraction fails. Comparing these controls with peer revision under equal token or time limits would help distinguish the value of communication from the value of another opportunity to finish. A separate experiment could vary peer correctness while holding the agent's initial response fixed to test susceptibility to misleading advice.
+
+\section{Conclusion}
+
+One round of standard debate raised Gemma's GSM8K score from 88 to 93 correct answers over the initial vote. Six independent answers reached 90. Its three-question lead over six votes disappeared when we considered only questions with valid initial votes. On ARC, three votes matched standard debate at a much lower cost. Explicit criticism provided no consistent improvement, and adaptive voting changed just one decision. For these samples, the strongest case for revision was its ability to recover unfinished work. A comparison with private revision is needed before attributing that benefit to collaboration.
+
+\clearpage
+\bibliographystyle{named}
+\bibliography{Report}
+
+\end{document}
